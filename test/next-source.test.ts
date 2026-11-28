@@ -20,3 +20,18 @@ test('nextSource: a pack or group not worth playing is not followed; no pick, no
   assert.equal(nextSource(list, undefined, { infoHash: 'pack', bingeGroup: 'g' }), undefined, 'never the first row by default');
   assert.equal(nextSource([], 'auto:0'), undefined);
 });
+
+test('nextSource: a binge group that only names a resolution is not followed', () => {
+  const list = [src('auto:0'), src('any:0', { bingeGroup: 'a|1080p' }), src('same:0', { bingeGroup: 'a|1080p|HEVC|Grp' })];
+  assert.equal(nextSource(list, 'auto:0', { bingeGroup: 'a|1080p' })?.id, 'auto:0');
+  assert.equal(nextSource(list, 'auto:0', { bingeGroup: '4k' })?.id, 'auto:0');
+  assert.equal(nextSource(list, 'auto:0', { bingeGroup: 'a|1080p|HEVC|Grp' })?.id, 'same:0');
+});
+
+test('nextSource: a binge group never leads into a dub or dual audio the episode before did not have', () => {
+  const list = [src('dual:0', { bingeGroup: 'g', foreignAudio: 'dual', score: 102 }), src('auto:0', { score: 142 })];
+  assert.equal(nextSource(list, 'auto:0', { infoHash: 'english', bingeGroup: 'g' })?.id, 'auto:0');
+  assert.equal(nextSource(list, 'auto:0', { bingeGroup: 'g', foreignAudio: 'dual' })?.id, 'dual:0', 'a dual audio binge goes on');
+  assert.equal(nextSource(list, 'auto:0', { bingeGroup: 'g', foreignAudio: 'dub' })?.id, 'auto:0');
+  assert.equal(nextSource([src('dual:3', { foreignAudio: 'dual' })], undefined, { infoHash: 'dual' })?.id, 'dual:3', 'the same pack still goes on');
+});

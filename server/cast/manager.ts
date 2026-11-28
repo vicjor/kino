@@ -262,14 +262,15 @@ async function autoNext(videoId: string | undefined, deviceId: string, subLang: 
 }
 
 /**
- * The release this episode played from (its saved progress names it, whichever transport played it) and that
- * release's binge group, looked up in the episode's own sources (the addons' cache answers). Empty when unknown.
+ * The release this episode played from (its saved progress names it, whichever transport played it), that
+ * release's binge group and any dub or dual audio, looked up in the episode's own sources (the addons' cache answers). Empty when unknown.
  */
 async function playedFrom(videoId: string): Promise<PlayedFrom> {
   const infoHash = getProgress(videoId)?.infoHash;
   if (!infoHash) return {};
   const { sources } = await io.streams('series', videoId).catch(() => ({ sources: [] }));
-  return { infoHash, bingeGroup: sources.find((s) => s.infoHash === infoHash)?.bingeGroup };
+  const s = sources.find((x) => x.infoHash === infoHash);
+  return { infoHash, bingeGroup: s?.bingeGroup, foreignAudio: s?.foreignAudio };
 }
 
 /**
