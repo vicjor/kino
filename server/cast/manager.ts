@@ -21,7 +21,7 @@ import { haEvent } from '../ha.js';
 import * as discovery from './discovery.js';
 import * as dlna from './dlna.js';
 import { CastSession, plainCastError, noAnswer, unreachable, type RawStatus } from './session.js';
-import type { CastHandoff, CastPlayRequest, CastStatus, SubtitleTrack, PlayMode, Target } from '../types.js';
+import type { CastHandoff, CastPlayRequest, CastStatus, SubtitleTrack, PlayMode, ProbeInfo, Target } from '../types.js';
 import type { DecodeCaps } from '../score.js';
 import { shouldNudge } from './keepawake.js';
 import { lanBase as base, mediaTypeOf, persistCast as persist, pickSubtitle } from './common.js';
@@ -39,6 +39,8 @@ interface Current {
    */
   decision: Decision; sw: boolean; safer?: 1 | 2; loadedAt: number;
   tracks: { trackId: number; sub: SubtitleTrack }[]; activeSubId?: string; subOffsetMs: number;
+  /** The file's audio tracks (probe): the remote offers them, the one playing is decision.audioIndex. */
+  audio: ProbeInfo['audio'];
   raw?: RawStatus; rawAt: number; lastSave: number; finished: boolean; loading: boolean;
   /** When the pause began and the last keep-awake seek (keepawake.ts). A nudge passes through BUFFERING, which keeps the pause. */
   pausedAt?: number; nudgedAt?: number;
@@ -159,6 +161,7 @@ function publish(): void {
     currentTime: to ?? (r?.currentTime || 0) + cur.startOffset, duration: cur.duration || r?.duration,
     volume: r?.volume, muted: r?.muted, activeSubId: cur.activeSubId, videoId: cur.req.videoId, title: cur.req.title, poster: cur.req.poster,
     infoHash: cur.infoHash, fileIdx: cur.fileIdx, mode: cur.mode, timeOffset: cur.startOffset, subOffsetMs: cur.subOffsetMs, type: mediaTypeOf(cur.req.videoId), subs: cur.tracks.map((t) => t.sub),
+    audio: cur.audio, audioIndex: cur.decision.audioIndex,
   };
   emit('cast.status', status());
 }
@@ -400,7 +403,7 @@ async function start(gen: number, signal: AbortSignal, req: CastPlayRequest, opt
   const active = tracks.find((x) => x.sub.id === activeSubId);
 
   const upnextToken = Math.random().toString(36).slice(2, 10);
-  const c: Current = { device: dev, session, req, infoHash: t.infoHash, fileIdx: idx, mode: d.mode, decision: d, sw, safer: opts.safer, loadedAt: 0, hlsId, startOffset, duration: p.duration, tracks, activeSubId, subOffsetMs, rawAt: 0, lastSave: 0, finished: false, loading: true, upnextToken, upnextTrackId: tracks.length + 1, subs: known };
+  const c: Current = { device: dev, session, req, infoHash: t.infoHash, fileIdx: idx, mode: d.mode, decision: d, sw, safer: opts.safer, loadedAt: 0, hlsId, startOffset, duration: p.duration, audio: p.audio, tracks, activeSubId, subOffsetMs, rawAt: 0, lastSave: 0, finished: false, loading: true, upnextToken, upnextTrackId: tracks.length + 1, subs: known };
   if (old && reuse) release(old);   // the new stream is ready: save where the old one was, stop its ffmpeg
   commit(c);
 
@@ -536,6 +539,18 @@ export async function seek(time: number): Promise<void> {
   // A press while one is still starting replaces it: a burst of presses ends in one load at the last time.
   const b = restartBase(c);
   await run({ ...b.req, startTime: time }, b.opts, true);
+}
+
+/** Another audio track of the file casting: a restart from where it is, as a seek (the Chromecast plays only the first track directly). */
+export async function setAudio(index: number): Promise<void> {
+  if (dlna.active()) throw httpError(409, 'This TV picks the audio track itself. Pick another source for another language');
+  const c = cur;
+  if (!c) throw httpError(409, 'Nothing is casting');
+  if (!c.audio.some((a) => a.index === index)) throw httpError(400, 'This file has no such audio track');
+  const b = restartBase(c);
+  if ((b.req.audioTrack ?? c.decision.audioIndex) === index) return;
+  log.info('audio track', { device: c.device.name, from: b.req.audioTrack ?? c.decision.audioIndex, to: index, at: b.at });
+  await run({ ...b.req, startTime: b.at, audioTrack: index }, b.opts, true);
 }
 
 export async function setSubtitle(subId: string | null, offsetMs?: number): Promise<void> {

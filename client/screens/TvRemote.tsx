@@ -23,11 +23,12 @@ import { CastUpNext } from '../components/CastUpNext';
 import { Hud, ShortcutsSheet, CAST_SHORTCUTS, useHud } from '../components/Shortcuts';
 import { useIntro, useIntroLearner, castIntroQuery, SkipIntroButton } from '../components/SkipIntro';
 import { usePullDown } from '../components/usePullDown';
-import { IconDown, IconPlay, IconPause, IconBack10, IconFwd10, IconVol, IconMute, IconSubs, IconLayers, IconGrid, IconNext, IconMoon, IconStop, IconTv, IconInfo } from '../components/Icons';
+import { IconDown, IconPlay, IconPause, IconBack10, IconFwd10, IconVol, IconMute, IconSubs, IconLayers, IconGrid, IconNext, IconMoon, IconStop, IconTv, IconInfo, IconAudio } from '../components/Icons';
+import { AudioSheet } from './player/PlayerChrome';
 import '../styles/player.css';
 import '../styles/tvremote.css';
 
-type Sheet = null | 'subs' | 'sources' | 'episodes' | 'keys';
+type Sheet = null | 'subs' | 'audio' | 'sources' | 'episodes' | 'keys';
 
 /**
  * Where the TV is now, ticking on between status pushes so the timeline moves smoothly instead of in steps. A seek
@@ -103,6 +104,7 @@ export function TvRemote({ p }: { p: PlayParams }) {
   const tvName = (on ? cast.deviceName || device?.name : last.current?.name) || 'the TV';
   const status = !on ? (last.current ? `Stopped on ${tvName}` : 'Not playing on a TV') : cast.state === 'BUFFERING' || cast.state === 'IDLE' ? `Starting on ${tvName}…` : cast.state === 'PAUSED' ? `Paused on ${tvName}` : `Playing on ${tvName}`;
   const canSwitch = on && !!cast.videoId && !isMagnetId(cast.videoId);
+  const audioTracks = on ? cast.audio || [] : [];   // Chromecast only: a DLNA TV picks its own track
 
   const close = useCallback(() => back(metaId && !isMagnetId(videoId) ? titleUrl(type, metaId, series ? videoId : undefined) : '/'), [metaId, videoId, type, series]);
   usePullDown(root, close, isTouch);
@@ -178,6 +180,7 @@ export function TvRemote({ p }: { p: PlayParams }) {
     void run(() => api.castSource(s.infoHash, s.fileIdx));
   };
   const sub = (id: string | null, ms?: number) => run(() => api.castSubtitle(id, ms));
+  const audio = async (i: number) => { if (i !== cast.audioIndex) await run(() => api.castAudio(i)); setSheet(null); };
   const next = () => run(async () => { const c = await api.castNext(); toast('Next episode on its way'); return c; });
   const stopAfter = () => run(() => api.castUpNext(!cast.stopAfter));
   const stop = async () => { await run(() => api.castStop()); close(); };
@@ -206,6 +209,7 @@ export function TvRemote({ p }: { p: PlayParams }) {
         stopKey();
       }
       else if (k === 'c' || k === 'C') { setSheet('subs'); stopKey(); }
+      else if ((k === 'a' || k === 'A') && audioTracks.length > 1) { setSheet('audio'); stopKey(); }
       else if ((k === 'e' || k === 'E') && series) { flash(cast.stopAfter ? 'Auto-next on' : 'Stopping after this episode', 'E'); void stopAfter(); stopKey(); }
       else if ((k === 'i' || k === 'I') && showIntro && intro?.end != null) { flash('Skipped the intro', 'I'); introLearn.reset(); seek(intro.end); stopKey(); }
       else if ((k === 's' || k === 'S') && canSwitch) { setSheet('sources'); stopKey(); }
@@ -255,6 +259,7 @@ export function TvRemote({ p }: { p: PlayParams }) {
                 after={<span className="tvr-vol-pct" aria-hidden="true">{Math.round(level * 100)}</span>} />}
               <div className="tvr-actions">
                 <button className={`pc-pill${cast.activeSubId ? ' on' : ''}`} aria-pressed={!!cast.activeSubId} data-hint="Subtitles" data-key="C" onClick={() => setSheet('subs')}><IconSubs /><span className="lbl">Subtitles</span></button>
+                {audioTracks.length > 1 ? <button className="pc-pill" data-hint="Audio track" data-key="A" onClick={() => setSheet('audio')}><IconAudio /><span className="lbl">Audio</span></button> : null}
                 {canSwitch ? <button className="pc-pill" data-hint="Switch source" data-key="S" onClick={() => setSheet('sources')}><IconLayers /><span className="lbl">Source</span></button> : null}
                 {series && meta?.videos?.length ? <button className="pc-pill" onClick={() => setSheet('episodes')}><IconGrid /><span className="lbl">Episodes</span></button> : null}
                 {series ? <button className={`pc-pill${cast.stopAfter ? ' on' : ''}`} aria-pressed={!!cast.stopAfter} title={cast.stopAfter ? 'Stopping after this episode. Tap to keep going' : 'Stop after this episode'} data-hint="Stop after this episode" data-key="E" disabled={busy} onClick={() => void stopAfter()}><IconMoon /><span className="lbl">{cast.stopAfter ? 'Sleep after this one' : 'Sleep'}</span></button> : null}
@@ -282,6 +287,7 @@ export function TvRemote({ p }: { p: PlayParams }) {
         <SubtitleMenu title={`Subtitles on ${tvName}`} tracks={cast.subs || []} active={cast.activeSubId} offsetMs={cast.subOffsetMs || 0} loading={false} applying={busy}
           onPick={(t) => void sub(t ? t.id : null)} onOffset={(ms) => void sub(cast.activeSubId || null, ms)} onClose={() => setSheet(null)} />
       ) : null}
+      {sheet === 'audio' && audioTracks.length > 1 ? <AudioSheet tracks={audioTracks} current={cast.audioIndex} busy={busy} onPick={(i) => void audio(i)} onClose={() => setSheet(null)} /> : null}
       {sheet === 'sources' && canSwitch ? (
         <SourcesSheet type={cast.type || 'movie'} videoId={cast.videoId!} currentId={`${cast.infoHash}:${cast.fileIdx ?? -1}`} target={device?.kind === 'dlna' ? 'browser' : 'chromecast'}
           title={`Source on ${tvName}`} hint="Pick another release and the TV carries on from where it is, same subtitles." onPick={switchTo} onClose={() => setSheet(null)} />

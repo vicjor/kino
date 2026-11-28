@@ -231,6 +231,9 @@ export interface CastStatus {
   subOffsetMs?: number;
   type?: MediaType;
   subs?: SubtitleTrack[];
+  /** The file's audio tracks and the one playing: Chromecast only, a DLNA TV picks its own from the raw file. */
+  audio?: ProbeInfo['audio'];
+  audioIndex?: number;
   error?: string;
 }
 

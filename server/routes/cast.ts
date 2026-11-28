@@ -60,6 +60,12 @@ api.post('/cast/stop', async (_req, res) => { await cast.stop(); res.json(cast.s
 api.post('/cast/seek', async (req, res) => { await cast.seek(seekTime(req.body?.time)); res.json(cast.status()); });
 api.post('/cast/volume', async (req, res) => { await cast.setVolume(volumeChange(req.body)); res.json(cast.status()); });
 // A string offset used to differ from the current one and restart the cast.
+// Another audio track of the file on the Chromecast, from where it is: { index } is the stream index (status.audio).
+api.post('/cast/audio', async (req, res) => {
+  const index: unknown = req.body?.index;
+  if (!wholeIndex(index)) throw httpError(400, 'index must be a whole number');
+  await cast.setAudio(index as number); res.json(cast.status());
+});
 api.post('/cast/subtitle', async (req, res) => {
   const { subId = null, offsetMs } = (req.body || {}) as { subId?: unknown; offsetMs?: unknown };
   if (subId !== null && typeof subId !== 'string') throw httpError(400, 'subId must be a subtitle id or null');

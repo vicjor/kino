@@ -60,6 +60,7 @@ export const CAST_SHORTCUTS: typeof SHORTCUTS = [
   ] },
   { group: 'Stream', items: [
     { keys: ['V'], what: 'Subtitles on or off' },
+    { keys: ['A'], what: 'Audio track' },
     { keys: ['S'], what: 'Switch source' },
     { keys: ['H'], what: 'Play here instead' },
     { keys: ['X'], what: 'Stop casting' },

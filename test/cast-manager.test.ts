@@ -39,18 +39,18 @@ class FakeTv extends EventEmitter {
   report(s: Partial<RawStatus>) { this.emit('status', { state: 'PLAYING', currentTime: 0, volume: 1, muted: false, activeTrackIds: [], ...s }); }
 }
 
-interface FakeHls { id: string; infoHash: string; startOffset: number; state: 'starting' | 'ready' | 'ended'; parked: boolean; ready: () => void; fail: (e: Error) => void; done: Promise<void>; mode?: string; sw?: boolean }
+interface FakeHls { id: string; infoHash: string; startOffset: number; state: 'starting' | 'ready' | 'ended'; parked: boolean; ready: () => void; fail: (e: Error) => void; done: Promise<void>; mode?: string; sw?: boolean; audio?: number }
 let hlsN = 0;
 const hlsMap = new Map<string, FakeHls>();
 const started: FakeHls[] = [];
 const fakeHls = {
   // Like hls.start with an owner: a session of the same file with media (running or finished) is parked, anything else stopped.
-  start(o: { infoHash: string; startOffset: number; decision?: { mode: string }; triedSwEncode?: boolean }) {
+  start(o: { infoHash: string; startOffset: number; decision?: { mode: string; audioIndex?: number }; triedSwEncode?: boolean }) {
     for (const s of [...hlsMap.values()]) { if (s.parked) continue; if (s.infoHash === o.infoHash && s.state !== 'starting') s.parked = true; else fakeHls.stop(s.id); }
     let ready!: () => void; let fail!: (e: Error) => void;
     const done = new Promise<void>((res, rej) => { ready = res; fail = rej; });
     done.catch(() => undefined);
-    const s: FakeHls = { id: `h${++hlsN}`, infoHash: o.infoHash, startOffset: o.startOffset, state: 'starting', parked: false, ready: () => { s.state = 'ready'; ready(); }, fail, done, mode: o.decision?.mode, sw: !!o.triedSwEncode };
+    const s: FakeHls = { id: `h${++hlsN}`, infoHash: o.infoHash, startOffset: o.startOffset, state: 'starting', parked: false, ready: () => { s.state = 'ready'; ready(); }, fail, done, mode: o.decision?.mode, sw: !!o.triedSwEncode, audio: o.decision?.audioIndex };
     hlsMap.set(s.id, s); started.push(s);
     return s;
   },
@@ -649,4 +649,27 @@ test('Next after an episode without subtitles: the next one has nothing saved, s
   tv.loads[0].resolve(); await p;
   assert.equal(cast.status().videoId, 'tt6:1:2');
   assert.equal(cast.status().activeSubId, 'en1');
+});
+
+test('another audio track restarts the cast from where it is, and seeks keep it', { timeout: 5000 }, async () => {
+  probes.dual = { ...MKV, audio: [{ index: 1, codec: 'eac3', lang: 'ces' }, { index: 2, codec: 'eac3', lang: 'eng' }] };
+  const tv = await playing({ infoHash: 'dual' }, 200);
+  const restart = async (p: Promise<void>) => { await flush(); started.at(-1)!.ready(); await flush(); tv.loads.at(-1)!.resolve(); await p; };
+  assert.deepEqual(cast.status().audio?.map((a) => a.index), [1, 2]);
+  assert.equal(cast.status().audioIndex, 2, 'English first');
+  await restart(cast.setAudio(1));
+  assert.equal(started.at(-1)!.audio, 1);
+  assert.equal(cast.status().audioIndex, 1);
+  assert.equal(cast.status().timeOffset, 200, 'from where it was');
+  assert.equal(tvs.length, 1, 'same connection');
+  await restart(cast.seek(900));
+  assert.equal(started.at(-1)!.audio, 1, 'a seek keeps the track');
+  const n = started.length;
+  await cast.setAudio(1);
+  assert.equal(started.length, n, 'the track already playing: nothing restarts');
+  await assert.rejects(cast.setAudio(7), { status: 400 });
+});
+
+test('no audio track switch without a cast', async () => {
+  await assert.rejects(cast.setAudio(1), { status: 409 });
 });

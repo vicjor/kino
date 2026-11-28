@@ -89,7 +89,7 @@ The app keeps its data in `~/Library/Application Support/Kino/data`; replacing t
 - A "Stop everything" button, also at `POST /api/cast/stop-all` for a Home Assistant button or an iOS Shortcut. Optional Home Assistant webhook on play, pause and stop.
 
 **When a stream is bad**
-- Switch source while watching without losing your position (`S`). Audio track menu for multi-language files (`A`).
+- Switch source while watching without losing your position (`S`). Audio track menu for multi-language files (`A`), in the player and on a Chromecast (a DLNA TV plays the file's own default track).
 - Stall diagnosis: after a few rebuffers Kino says why (no peers, download slower than the video, converter behind) and offers the next best source, or a download for later.
 - Download for later: keep a slow source until it is complete, then watch it without stutter.
 

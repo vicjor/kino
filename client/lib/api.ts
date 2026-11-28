@@ -155,6 +155,7 @@ export const api = {
   castSeek: (time: number) => post<CastStatus>('/api/cast/seek', { time }),
   castVolume: (b: VolumeRequest) => post<CastStatus>('/api/cast/volume', b),
   castSubtitle: (subId: string | null, offsetMs?: number) => post<CastStatus>('/api/cast/subtitle', { subId, offsetMs }),
+  castAudio: (index: number) => post<CastStatus>('/api/cast/audio', { index }),
   castReceivers: (refresh = false) => get<ReceiverInfo[]>(`/api/cast/receivers${refresh ? '?refresh=1' : ''}`),
   castPower: (id: string, on: boolean) => post<ReceiverInfo | null>(`/api/cast/receivers/${encodeURIComponent(id)}/power`, { on }),
   castReceiverCmd: (id: string, cmd: ReceiverCommand, body?: ReceiverCommandBody) => post<ReceiverInfo>(`/api/cast/receivers/${encodeURIComponent(id)}/${cmd}`, body || {}),
