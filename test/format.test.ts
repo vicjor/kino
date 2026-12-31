@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtTime, fmtBytes, langName, relTime, episodeTag, chosenFirst, audioDetail, units, minutesLeftLabel, skipLabel, offsetLabel, uptimeLabel, osName } from '../client/lib/format.ts';
+import { fmtTime, fmtBytes, langName, relTime, episodeTag, chosenFirst, audioDetail, videoQuality, units, minutesLeftLabel, skipLabel, offsetLabel, uptimeLabel, osName } from '../client/lib/format.ts';
 
 test('units: spelled out, singular only for exactly one', () => {
   assert.equal(units(1, 'minute'), '1 minute');
@@ -134,4 +134,16 @@ test('audioDetail: channels and well known formats in plain words, no codec name
   assert.equal(audioDetail('opus', 1), 'Mono');
   assert.equal(audioDetail('flac', 4), '4 channels');
   assert.equal(audioDetail('aac'), '', 'nothing to say: the row shows the language alone');
+});
+
+test('videoQuality: the release word for a picture size, by width before height', () => {
+  assert.equal(videoQuality(3840, 2160), '4K');
+  assert.equal(videoQuality(3840, 1600), '4K', 'a wide film in 4K');
+  assert.equal(videoQuality(1920, 1080), '1080p');
+  assert.equal(videoQuality(1920, 800), '1080p', 'a wide film in 1080p is only 800 high');
+  assert.equal(videoQuality(1440, 1080), '1080p', 'a 4:3 show in 1080p');
+  assert.equal(videoQuality(1280, 720), '720p');
+  assert.equal(videoQuality(720, 576), '576p');
+  assert.equal(videoQuality(undefined, 1080), '1080p');
+  assert.equal(videoQuality(), '', 'unknown: nothing to say');
 });

@@ -87,6 +87,17 @@ export function langName(code: string): string {
 export function chosenFirst(chosen: string[], all: string[]): string[] {
   return [...new Set([...chosen, ...all])];
 }
+/**
+ * A picture size in the words releases use: 4K, 1080p, 720p, else its height. By width first, since a wide film in
+ * 1080p is 1920 across but only some 800 high. Empty when the size is unknown.
+ */
+export function videoQuality(width?: number, height?: number): string {
+  const w = width || 0, h = height || 0;
+  if (w >= 3800 || h >= 2000) return '4K';
+  if (w >= 1900 || h >= 1000) return '1080p';
+  if (w >= 1260 || h >= 700) return '720p';
+  return h ? `${h}p` : '';
+}
 const AUDIO_FORMATS: Record<string, string> = { ac3: 'Dolby Digital', eac3: 'Dolby Digital Plus', truehd: 'Dolby TrueHD', dts: 'DTS' };
 /**
  * An audio track in plain words: "Surround 5.1 · Dolby Digital", "Stereo", "Mono", "4 channels". Only formats

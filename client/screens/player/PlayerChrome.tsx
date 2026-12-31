@@ -80,10 +80,10 @@ type AudioTrack = NonNullable<PlayResponse['probe']>['audio'][number];
 export function AudioSheet({ tracks, current, busy, onPick, onClose }: { tracks: AudioTrack[]; current?: number; busy: boolean; onPick: (index: number) => void; onClose: () => void }) {
   return (
     <Sheet title="Audio track" onClose={onClose} side>
-      <p className="hint">This file has {tracks.length} audio tracks. Playback continues from where you are.</p>
+      <p className="hint">{tracks.length > 1 ? `This file has ${tracks.length} audio tracks. Playback continues from where you are.` : 'This file has one audio track. For another language, pick another source.'}</p>
       {tracks.map((a) => (
         <button key={a.index} className="row" style={{ width: '100%', textAlign: 'left' }} disabled={busy} onClick={() => onPick(a.index)}>
-          <span className="grow">{langName(a.lang || 'und')}{a.title ? ` · ${a.title}` : ''}{audioDetail(a.codec, a.channels) ? <small>{audioDetail(a.codec, a.channels)}</small> : null}</span>
+          <span className="grow">{langName(a.lang || 'und')}{a.title && a.title.toLowerCase() !== langName(a.lang || 'und').toLowerCase() ? ` · ${a.title}` : ''}{audioDetail(a.codec, a.channels) ? <small>{audioDetail(a.codec, a.channels)}</small> : null}</span>
           {current === a.index ? (busy ? <span className="spinner sm" /> : <span className="chip accent">On</span>) : null}
         </button>
       ))}

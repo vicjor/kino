@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { CastStatus, Episode, Meta, Progress, Source } from '../../server/types.js';
 import { api } from '../lib/api';
 import { useStore, setStore, getStore, toast } from '../lib/store';
 import { navigate, back, playUrl, titleUrl, type PlayParams } from '../lib/router';
 import { metaIdOf, isMagnetId, episodeOf, handoffPlayParams } from '../lib/handoff';
 import { resumePoint } from '../lib/progress';
-import { fmtTime, langName, skipLabel } from '../lib/format';
+import { fmtTime, langName, skipLabel, videoQuality } from '../lib/format';
 import { tvVolume, setTvVolume, stepVolume } from '../lib/cast-volume';
 import { nextSource } from '../../server/next-source.js';
 import { sendToTv, type Tv } from '../lib/cast-actions';
@@ -51,10 +51,20 @@ function useCastClock(cast: CastStatus) {
   return { pos: Math.max(0, Math.min(cast.duration || Infinity, t)), jump };
 }
 
+/** One setting of what plays on the TV: its name, what it is set to now (`more` only where the tile has the room), and a tap opens its choices. */
+function Tile({ icon, label, value, more, ...rest }: { icon: ReactNode; label: string; value?: string; more?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button className="tvr-tile" {...rest}>
+      {icon}
+      <span className="tvr-tile-text"><span className="tvr-tile-label">{label}</span>{value ? <strong>{value}{more ? <span className="tvr-tile-more"> · {more}</span> : null}</strong> : null}</span>
+    </button>
+  );
+}
+
 /**
  * The player as the TV's remote. It looks like the player because it is the player, only the picture is on the TV:
- * the artwork stands in for it (and settles back a little while paused), and the same timeline, transport, pills and
- * keys steer the TV. Where it plays is the same button too: this screen takes it back from where the TV is, another TV
+ * the artwork stands in for it (and settles back a little while paused), and the same timeline, transport and keys
+ * steer the TV. Under them a tile per setting says what it is at now (subtitles, audio track, episode, source). Where it plays is the same button too: this screen takes it back from where the TV is, another TV
  * takes it over. It follows the TV: when the next episode starts there, this shows it. When the TV stops, it says so
  * and offers to carry on here or there.
  */
@@ -105,6 +115,15 @@ export function TvRemote({ p }: { p: PlayParams }) {
   const status = !on ? (last.current ? `Stopped on ${tvName}` : 'Not playing on a TV') : cast.state === 'BUFFERING' || cast.state === 'IDLE' ? `Starting on ${tvName}…` : cast.state === 'PAUSED' ? `Paused on ${tvName}` : `Playing on ${tvName}`;
   const canSwitch = on && !!cast.videoId && !isMagnetId(cast.videoId);
   const audioTracks = on ? cast.audio || [] : [];   // Chromecast only: a DLNA TV picks its own track
+  // What each setting is at now, said on its tile.
+  const subNow = (cast.subs || []).find((t) => t.id === cast.activeSubId);
+  const audioNow = audioTracks.find((a) => a.index === cast.audioIndex);
+  const converted = cast.mode === 'hls-transcode';
+  const quality = videoQuality(cast.video?.width, cast.video?.height);
+  const sourceValue = quality || (cast.mode ? (converted ? 'Converted' : 'Original quality') : undefined);
+  const sourceMore = quality ? (converted ? 'converted' : 'original') : undefined;
+  const channels = audioNow?.channels === 6 ? '5.1' : audioNow?.channels === 8 ? '7.1' : audioNow?.channels === 2 ? 'Stereo' : audioNow?.channels === 1 ? 'Mono' : undefined;
+  const inSeason = series && code ? (meta?.videos || []).filter((v) => v.season === code.season).length : 0;
 
   const close = useCallback(() => back(metaId && !isMagnetId(videoId) ? titleUrl(type, metaId, series ? videoId : undefined) : '/'), [metaId, videoId, type, series]);
   usePullDown(root, close, isTouch);
@@ -209,7 +228,7 @@ export function TvRemote({ p }: { p: PlayParams }) {
         stopKey();
       }
       else if (k === 'c' || k === 'C') { setSheet('subs'); stopKey(); }
-      else if ((k === 'a' || k === 'A') && audioTracks.length > 1) { setSheet('audio'); stopKey(); }
+      else if ((k === 'a' || k === 'A') && audioTracks.length) { setSheet('audio'); stopKey(); }
       else if ((k === 'e' || k === 'E') && series) { flash(cast.stopAfter ? 'Auto-next on' : 'Stopping after this episode', 'E'); void stopAfter(); stopKey(); }
       else if ((k === 'i' || k === 'I') && showIntro && intro?.end != null) { flash('Skipped the intro', 'I'); introLearn.reset(); seek(intro.end); stopKey(); }
       else if ((k === 's' || k === 'S') && canSwitch) { setSheet('sources'); stopKey(); }
@@ -257,14 +276,17 @@ export function TvRemote({ p }: { p: PlayParams }) {
               {tv.unknown ? null : <LevelSlider className="tvr-vol" value={level} label={`${tvName} volume`} onChange={onVol}
                 before={<button className="tvr-vol-ico" aria-label={tv.muted ? 'Unmute' : 'Mute'} onClick={() => void setTvVolume(tv, { muted: !tv.muted }).catch(() => undefined)}>{tv.muted || level === 0 ? <IconMute /> : <IconVol />}</button>}
                 after={<span className="tvr-vol-pct" aria-hidden="true">{Math.round(level * 100)}</span>} />}
-              <div className="tvr-actions">
-                <button className={`pc-pill${cast.activeSubId ? ' on' : ''}`} aria-pressed={!!cast.activeSubId} data-hint="Subtitles" data-key="C" onClick={() => setSheet('subs')}><IconSubs /><span className="lbl">Subtitles</span></button>
-                {audioTracks.length > 1 ? <button className="pc-pill" data-hint="Audio track" data-key="A" onClick={() => setSheet('audio')}><IconAudio /><span className="lbl">Audio</span></button> : null}
-                {canSwitch ? <button className="pc-pill" data-hint="Switch source" data-key="S" onClick={() => setSheet('sources')}><IconLayers /><span className="lbl">Source</span></button> : null}
-                {series && meta?.videos?.length ? <button className="pc-pill" onClick={() => setSheet('episodes')}><IconGrid /><span className="lbl">Episodes</span></button> : null}
-                {series ? <button className={`pc-pill${cast.stopAfter ? ' on' : ''}`} aria-pressed={!!cast.stopAfter} title={cast.stopAfter ? 'Stopping after this episode. Tap to keep going' : 'Stop after this episode'} data-hint="Stop after this episode" data-key="E" disabled={busy} onClick={() => void stopAfter()}><IconMoon /><span className="lbl">{cast.stopAfter ? 'Sleep after this one' : 'Sleep'}</span></button> : null}
-                {series ? <button className="pc-pill strong" data-hint="Next episode" data-key="N" disabled={busy} onClick={() => void next()}><IconNext /><span className="lbl">Next episode</span></button> : null}
-                <button className="pc-pill danger" data-hint="Stop casting" data-key="X" disabled={busy} onClick={() => void stop()}><IconStop /><span className="lbl">Stop</span></button>
+              <div className="tvr-tiles">
+                <Tile icon={<IconSubs />} label="Subtitles" value={subNow ? langName(subNow.lang) : 'Off'} data-hint="Subtitles" data-key="C" onClick={() => setSheet('subs')} />
+                {audioTracks.length ? <Tile icon={<IconAudio />} label="Audio" value={audioNow ? langName(audioNow.lang || 'und') : undefined} more={channels} data-hint="Audio track" data-key="A" onClick={() => setSheet('audio')} /> : null}
+                {series && meta?.videos?.length ? <Tile icon={<IconGrid />} label="Episodes" value={code && inSeason ? `Episode ${code.episode} of ${inSeason}` : undefined} onClick={() => setSheet('episodes')} /> : null}
+                {/* Last: alone on a row it has the room to say how the file reaches the TV. */}
+                {canSwitch ? <Tile icon={<IconLayers />} label="Source" value={sourceValue} more={sourceMore} data-hint="Switch source" data-key="S" onClick={() => setSheet('sources')} /> : null}
+              </div>
+              <div className="tvr-ends">
+                {series ? <button className={`tvr-end sleep${cast.stopAfter ? ' on' : ''}`} aria-pressed={!!cast.stopAfter} title={cast.stopAfter ? 'Stopping after this episode. Tap to keep going' : 'Stop after this episode'} data-hint="Stop after this episode" data-key="E" disabled={busy} onClick={() => { flash(cast.stopAfter ? 'Auto-next on' : 'Stopping after this episode'); void stopAfter(); }}><IconMoon />Sleep</button> : null}
+                {series ? <button className="tvr-end next" data-hint="Next episode" data-key="N" disabled={busy} onClick={() => void next()}><IconNext />Next episode</button> : null}
+                <button className="tvr-end stop" data-hint="Stop casting" data-key="X" disabled={busy} onClick={() => void stop()}><IconStop />Stop</button>
               </div>
               {cast.error ? <p className="tvr-error">{cast.error}</p> : null}
             </>
@@ -287,7 +309,7 @@ export function TvRemote({ p }: { p: PlayParams }) {
         <SubtitleMenu title={`Subtitles on ${tvName}`} tracks={cast.subs || []} active={cast.activeSubId} offsetMs={cast.subOffsetMs || 0} loading={false} applying={busy}
           onPick={(t) => void sub(t ? t.id : null)} onOffset={(ms) => void sub(cast.activeSubId || null, ms)} onClose={() => setSheet(null)} />
       ) : null}
-      {sheet === 'audio' && audioTracks.length > 1 ? <AudioSheet tracks={audioTracks} current={cast.audioIndex} busy={busy} onPick={(i) => void audio(i)} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'audio' && audioTracks.length ? <AudioSheet tracks={audioTracks} current={cast.audioIndex} busy={busy} onPick={(i) => void audio(i)} onClose={() => setSheet(null)} /> : null}
       {sheet === 'sources' && canSwitch ? (
         <SourcesSheet type={cast.type || 'movie'} videoId={cast.videoId!} currentId={`${cast.infoHash}:${cast.fileIdx ?? -1}`} target={device?.kind === 'dlna' ? 'browser' : 'chromecast'}
           title={`Source on ${tvName}`} hint="Pick another release and the TV carries on from where it is, same subtitles." onPick={switchTo} onClose={() => setSheet(null)} />

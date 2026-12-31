@@ -15,9 +15,17 @@
 .tvr-bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(130% 90% at 50% 10%, transparent 30%, rgba(0,0,0,.55)), linear-gradient(transparent 50%, rgba(0,0,0,.55)); }
 .tvr-col {
   position: relative; min-height: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px;
-  padding: calc(var(--sat) + 12px) calc(var(--sar) + 22px) calc(var(--sab) + 26px) calc(var(--sal) + 22px);
+  padding: 0 calc(var(--sar) + 22px) calc(var(--sab) + 26px) calc(var(--sal) + 22px);
 }
-.tvr-head { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Stays at the top while the remote scrolls under it (a short window, a small phone), so Close and the TV list are
+   always in reach and nothing passes under the status bar, or the window buttons in Kino.app. */
+.tvr-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: calc(var(--sat) + 12px); }
+/* What scrolls under it blurs and dims, fading out below, as under the tab bar (dock.css). */
+.tvr-head::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none; top: 0; bottom: -26px; left: -100vw; right: -100vw;
+  background: linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.2) 70%, rgba(0,0,0,0)); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent);
+}
 /* The grabber says it pulls down, on a touch screen. */
 .tvr-grab { width: 38px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.32); }
 @media (pointer: fine) { .tvr-grab { visibility: hidden; } }
@@ -55,11 +63,68 @@
 .tvr-vol-ico { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: rgba(255,255,255,.8); flex: none; }
 .tvr-vol-ico svg { width: 20px; height: 20px; }
 .tvr-vol-pct { width: 28px; text-align: right; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.6); }
-.tvr-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/*
+ * What plays, as tiles: each names a setting and says what it is at now, and a tap opens its choices. Two across;
+ * an odd one out takes the full row. Under them what happens next: sleep after this episode, the next one now, or stop.
+ */
+.tvr-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tvr-tile {
+  display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 54px; padding: 8px 14px 8px 13px; border-radius: 17px; text-align: left;
+  color: #fff; background: rgba(255,255,255,.11); backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.06);
+  transition: transform var(--spring-bouncy-dur) var(--spring-bouncy), background .2s, color .2s;
+}
+.tvr-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.tvr-tile > svg { width: 20px; height: 20px; flex: none; opacity: .85; }
+.tvr-tile-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; container-type: inline-size; }
+/* The detail after the value (5.1, converted) only where it fits whole: a cut-off word says less than none. */
+@container (max-width: 140px) { .tvr-tile-more { display: none; } }
+.tvr-tile-label { font-size: 12px; font-weight: 600; letter-spacing: var(--ls-body); color: rgba(255,255,255,.62); }
+.tvr-tile strong { font-size: 14.5px; font-weight: 600; letter-spacing: var(--ls-body); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvr-tile:active { transform: scale(.96); background: rgba(255,255,255,.2); transition: var(--press), background .1s; }
+.tvr-tile:disabled { opacity: .5; }
+.tvr-ends { display: flex; gap: 8px; }
+.tvr-end {
+  flex: 1 1 0; min-width: 0; height: 50px; border-radius: 25px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 15px; font-weight: 600; letter-spacing: var(--ls-body); white-space: nowrap;
+  transition: transform var(--spring-bouncy-dur) var(--spring-bouncy), background .2s;
+}
+.tvr-end svg { width: 18px; height: 18px; flex: none; }
+.tvr-end.next { background: rgba(255,255,255,.94); color: #000; box-shadow: 0 8px 26px rgba(0,0,0,.22); }
+.tvr-end.sleep, .tvr-end.stop { color: #fff; background: rgba(255,255,255,.11); backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.06); }
+/* Beside Next they are as wide as their words; alone (a film) Stop takes the row. */
+.tvr-end.next ~ .tvr-end.stop, .tvr-end.sleep { flex: none; padding: 0 20px 0 17px; }
+.tvr-end.stop { color: var(--danger-text); }
+.tvr-end.sleep.on { background: #fff; color: #000; }
+.tvr-end:active { transform: scale(.96); transition: var(--press); }
+.tvr-end:disabled { opacity: .5; }
+@media (hover: hover) {
+  .tvr-tile:not(:disabled):hover, .tvr-end.stop:not(:disabled):hover, .tvr-end.sleep:not(.on):not(:disabled):hover { background: rgba(255,255,255,.19); }
+  .tvr-end.next:not(:disabled):hover { background: #fff; }
+}
 .tvr-error { color: var(--danger-text); font-size: 13px; text-align: center; }
 .tvr-ended { display: flex; flex-direction: column; gap: 16px; }
 .tvr-ended p { margin: 0; font-size: 15px; line-height: 1.45; color: rgba(255,255,255,.75); }
 .tvr-ended-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Hover hints with the key, as on the player's buttons: "Audio track · A". Pointer devices only. */
+@media (hover: hover) {
+  .tvr :is(.tvr-tile, .tvr-end, .tvr-skip, .tvr-play)[data-key] { position: relative; }
+  .tvr :is(.tvr-tile, .tvr-end, .tvr-skip, .tvr-play)[data-key]::after {
+    content: attr(data-hint) "  ·  " attr(data-key); position: absolute; z-index: 6; left: 50%; bottom: calc(100% + 6px); transform: translate(-50%, 4px);
+    white-space: nowrap; font: 500 12px/1 var(--font); letter-spacing: 0; color: var(--text); background: rgba(36,36,40,.94); border: 1px solid rgba(255,255,255,.1);
+    padding: 6px 9px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .18s var(--ease) .45s, transform .18s var(--ease) .45s;
+  }
+  .tvr :is(.tvr-tile, .tvr-end, .tvr-skip, .tvr-play)[data-key]:hover::after { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* A phone held upright: a little tighter, so the whole remote fits without scrolling on most. */
+@media (max-width: 899.98px) and (max-height: 900px) {
+  .tvr-col { gap: 18px; }
+  .tvr-art { aspect-ratio: 2 / 1; }
+  .tvr-panel { gap: 14px; }
+  .tvr-play { width: 76px; height: 76px; }
+}
 
 /* Up next while the credits roll on the TV: over the artwork on a phone, in the corner on a wide screen. */
 .tvr .upnext { top: calc(var(--sat) + 66px); bottom: auto; right: calc(var(--sar) + 14px); }
@@ -71,9 +136,18 @@
   }
   .tvr-head { grid-column: 1 / -1; align-self: start; }
   .tvr-title { font-size: clamp(28px, 2.6vw, 40px); }
-  .tvr-actions { justify-content: flex-start; }
+  /* Kino.app on a Mac: the top row starts after the window buttons and sits level with them (global.css). */
+  .mac-app .tvr-head { padding-top: 16px; padding-left: calc(var(--lights) - var(--sal) - 36px); }
   .tvr-transport { justify-content: flex-start; gap: 36px; margin-left: -10px; }
   .tvr .upnext { top: auto; bottom: 24px; right: 24px; }
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .tvr-bg::before { display: none; } .tvr-badge { background: rgba(0,0,0,.85); backdrop-filter: none; -webkit-backdrop-filter: none; } }
+/* Reduce Transparency: nothing see-through over the picture or the page, but the artwork's light stays, dimmer. It is
+   a still backdrop with nothing to read through it, and without it the remote is a black page. More contrast: off. */
+@media (prefers-reduced-transparency: reduce) {
+  .tvr-bg::before { filter: blur(72px) saturate(1.5) brightness(.42); }
+  .tvr-tile, .tvr-end.stop, .tvr-end.sleep:not(.on) { background: rgba(44,44,48,.96); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .tvr-head::before { background: linear-gradient(rgba(0,0,0,.82) 45%, rgba(0,0,0,0)); backdrop-filter: none; -webkit-backdrop-filter: none; -webkit-mask: none; mask: none; }
+}
+@media (prefers-contrast: more) { .tvr-bg::before { display: none; } .tvr-tile, .tvr-end.stop, .tvr-end.sleep { box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .tvr-badge { background: rgba(0,0,0,.85); backdrop-filter: none; -webkit-backdrop-filter: none; } }
 @media (prefers-reduced-motion: reduce) { .tvr.paused .tvr-art, .tvr.ended .tvr-art { transform: none; } }
