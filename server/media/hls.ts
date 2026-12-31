@@ -111,8 +111,13 @@ export function ffmpegArgs(s: HlsSession, { hw }: { hw: boolean }): string[] {
     }
   }
   if (d.audioIndex >= 0) {
-    if (d.audioCopy) a.push('-c:a', 'copy');
-    else a.push('-c:a', 'aac', '-ac', '2', '-b:a', '192k');
+    if (d.audioCopy) {
+      a.push('-c:a', 'copy');
+      // Converted video starts at the exact second, but copied audio is kept from the keyframe before it (up to a GOP
+      // earlier), and the Chromecast then plays the sound that much ahead of the picture for the whole film (measured
+      // 5 s on a resume into a 10 s GOP). Drop the copied packets before the start, so both begin together.
+      if (!d.videoCopy && s.startOffset > 0) a.push('-copypriorss', '0');
+    } else a.push('-c:a', 'aac', '-ac', '2', '-b:a', '192k');
   }
   a.push('-f', 'hls', '-hls_time', String(SEG_SEC), '-hls_list_size', '0', '-hls_playlist_type', 'event', '-hls_flags', 'independent_segments+temp_file', '-start_number', '0');
   if (d.segment === 'fmp4') a.push('-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4', '-hls_segment_filename', path.join(s.dir, 'seg%05d.m4s'));

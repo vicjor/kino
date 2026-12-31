@@ -110,6 +110,19 @@ test('remux with re-encoded audio keeps audio from the keyframe so both streams 
   const a = at(600, dec(true, false)); assert.ok(a.indexOf('-noaccurate_seek') < a.indexOf('-i'), 'input option, before -i');
 });
 
+test('converted video with copied audio drops the audio before the seek point, so the sound is not ahead', () => {
+  const base = { id: 'x', infoHash: 'h', fileIdx: 0, sourceUrl: 'http://x/f', dir: '/tmp/x', requestedOffset: 600, lastAccess: 0, state: 'starting' as const, probe: { video: { codec: 'hevc' } } as unknown as HlsSession['probe'] };
+  const dec = (videoCopy: boolean, audioCopy: boolean) => ({ mode: videoCopy ? 'hls-copy' : 'hls-transcode', videoCopy, audioCopy, segment: 'mpegts', audioIndex: 1 }) as unknown as HlsSession['decision'];
+  const at = (startOffset: number, d: HlsSession['decision']) => ffmpegArgs({ ...base, startOffset, decision: d }, { hw: false });
+  const a = at(600, dec(false, true));
+  assert.equal(val(a, '-copypriorss'), '0', 'resume into converted video + copied audio');
+  assert.ok(a.indexOf('-copypriorss') > a.indexOf('-i'), 'output option, after -i');
+  assert.ok(!at(0, dec(false, true)).includes('-copypriorss'), 'from the start: nothing before it');
+  assert.ok(!at(600, dec(true, true)).includes('-copypriorss'), 'copy both: video starts at the keyframe too, audio must stay');
+  assert.ok(!at(600, dec(false, false)).includes('-copypriorss'), 'converted audio is trimmed by the accurate seek');
+  assert.ok(!at(600, dec(true, false)).includes('-copypriorss'));
+});
+
 // ffprobe's packets after seeking an MPEG-TS (start_time 1.462089, B-frames) as ffmpeg -ss 20 does: non-keyframes
 // first, then the keyframe ffmpeg's copy starts on. The keyframe before the offset (stream pts 20.46) is never read.
 const TS_START = 1.462089;
