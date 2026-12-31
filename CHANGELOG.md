@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4 (2026-12-31)
+
+- An episode resumed on a Chromecast no longer plays its sound a few seconds ahead of the picture. It happened whenever the video was converted and the audio was not (HEVC with stereo AAC, mostly).
+- Audio track choice on a Chromecast: the TV remote switches between the tracks of a file (`A`), from where it is. The language you pick is remembered, so a resume and the next episode start in it.
+- The TV remote says what each setting is at: subtitles, audio track, episode and source (picture size, converted or original) each have a tile, and Sleep, Next episode and Stop a row of their own. Its top row stays in place when the remote scrolls, and its buttons show their keys on hover.
+- With Reduce Transparency on, the TV remote keeps the light of the artwork behind it instead of a black page.
+- Mac app: nothing sits or scrolls under the window buttons. The TV remote's Close button moves clear of them, a strip covers that corner in a narrow window and on a title page once the page scrolls, and text no longer reads through the tab bar's lower edge.
+- Auto-next no longer carries on into a dubbed or dual audio release the episode before did not have.
+
 ## 0.1.3 (2026-11-21)
 
 - The Mac app is signed with a Developer ID and notarized by Apple, so it opens like any other app, with no trip to Privacy & Security. On first launch macOS asks once for Local Network access, which Kino needs to find the TVs.
