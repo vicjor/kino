@@ -100,11 +100,13 @@
 /* ============================ Wide screens: a floating bar across the top ============================ */
 @media (min-width: 900px) {
   .dock { top: calc(var(--sat) + 12px); bottom: auto; justify-content: space-between; gap: 16px; padding: 0 calc(20px + var(--sar)) 0 calc(20px + var(--sal)); }
-  /* Scroll edge: what passes under the bar blurs and darkens, fading out below it, instead of a hard divider. */
+  /* Scroll edge: what passes under the bar blurs and darkens, fading out below it, instead of a hard divider. Whole
+     down to the bar's lower edge (64px of the 96), so no line of text reads through the logo, the tabs or, in
+     Kino.app, the window buttons. */
   .dock::before {
     content: ''; position: fixed; left: 0; right: 0; top: 0; height: calc(var(--sat) + 96px); z-index: -1; pointer-events: none;
     background: linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,0)); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
-    -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent);
+    -webkit-mask: linear-gradient(#000 66%, transparent); mask: linear-gradient(#000 66%, transparent);
   }
   .dock-brand { display: flex; align-items: center; flex: none; }
   .mac-app .dock { padding-left: var(--lights); -webkit-app-region: drag; }
