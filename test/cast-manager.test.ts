@@ -670,6 +670,34 @@ test('another audio track restarts the cast from where it is, and seeks keep it'
   await assert.rejects(cast.setAudio(7), { status: 400 });
 });
 
+test('a picked audio language is remembered: a resume starts in it, and so does the next episode', { timeout: 5000 }, async () => {
+  const DUAL: ProbeInfo = { ...MKV, audio: [{ index: 1, codec: 'eac3', lang: 'eng' }, { index: 2, codec: 'eac3', lang: 'jpn' }] };
+  probes.dual1 = DUAL; probes.dual2 = { ...DUAL, audio: [{ index: 1, codec: 'aac', lang: 'ja' }, { index: 2, codec: 'aac', lang: 'en' }] };
+  const tv = await playing({ infoHash: 'dual1', videoId: 'tt90:1:1' }, 200);
+  assert.equal(cast.status().audioIndex, 1, 'English until a track is picked');
+  const pick = cast.setAudio(2);
+  await flush(); started.at(-1)!.ready(); await flush(); tv.loads.at(-1)!.resolve(); await pick;
+  assert.equal(getProgress('tt90:1:1')?.audioLang, 'jpn');
+  // Next: the other file lists Japanese first under another tag, and English would win without the carried language.
+  io.meta = async () => ({ ...show, id: 'tt90', videos: [{ id: 'tt90:1:1', season: 1, episode: 1, title: 'One' }, { id: 'tt90:1:2', season: 1, episode: 2, title: 'Two' }] }) as unknown as Meta;
+  io.streams = async () => ({ sources: [source('dual2')], queried: [], failed: [] });
+  tv.report({ currentTime: 100 });
+  const next = cast.castNext();
+  await flush(); started.at(-1)!.ready(); await flush(); tv.loads.at(-1)!.resolve(); await next;
+  assert.equal(cast.status().videoId, 'tt90:1:2');
+  assert.equal(cast.status().audioIndex, 1, 'Japanese again in the next episode');
+  tv.report({ currentTime: 60 }); await cast.stop(false);
+  assert.equal(getProgress('tt90:1:2')?.audioLang, 'jpn', 'saved with its position, for a resume');
+  // A resume of the first episode from its title page asks for no track.
+  await playing({ infoHash: 'dual1', videoId: 'tt90:1:1', startTime: 300 });
+  assert.equal(cast.status().audioIndex, 2, 'the resume starts in Japanese');
+  // Back to English by hand sticks too.
+  const tv2 = tvs.at(-1)!;
+  const back = cast.setAudio(1);
+  await flush(); started.at(-1)!.ready(); await flush(); tv2.loads.at(-1)!.resolve(); await back;
+  assert.equal(getProgress('tt90:1:1')?.audioLang, 'eng');
+});
+
 test('no audio track switch without a cast', async () => {
   await assert.rejects(cast.setAudio(1), { status: 409 });
 });

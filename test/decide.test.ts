@@ -157,6 +157,15 @@ test('pickAudio: English by tag alias or by title, before other preferred langua
   const bengali = p({ audio: [{ index: 1, codec: 'aac', title: 'Hindi' }, { index: 2, codec: 'aac', title: 'Bengali' }] });
   assert.equal(pickAudio(bengali), 1);
 });
+test('pickAudio: the language picked before wins over English, an explicit track over both', () => {
+  const pr = p({ audio: [{ index: 1, codec: 'aac', lang: 'eng' }, { index: 2, codec: 'aac', lang: 'ja' }, { index: 3, codec: 'aac', lang: 'ger' }] });
+  assert.equal(pickAudio(pr, undefined, ['eng'], 'jpn'), 2, 'a two-letter tag is the same language');
+  assert.equal(pickAudio(pr, undefined, ['eng'], 'deu'), 3, 'by alias');
+  assert.equal(pickAudio(pr, undefined, ['eng'], 'ja'), 2);
+  assert.equal(pickAudio(pr, 1, ['eng'], 'ja'), 1);
+  assert.equal(pickAudio(pr, undefined, ['eng'], 'fra'), 1, 'a language this file lacks: as if none was picked');
+});
+
 test('pickAudio: second preferred language by alias when there is no English', () => {
   const pr = p({ audio: [{ index: 1, codec: 'aac', lang: 'jpn' }, { index: 2, codec: 'aac', lang: 'ger' }, { index: 3, codec: 'aac', lang: 'fre' }] });
   assert.equal(pickAudio(pr, undefined, ['fre']), 3);

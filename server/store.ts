@@ -357,7 +357,7 @@ export { isFinished, isMarkedWatched, FINISHED_SHARE } from './taste.js';
 export const MIN_PROGRESS_SEC = 5;
 
 const NUMS = ['season', 'episode', 'fileIdx', 'subOffsetMs'] as const;
-const STRS = ['name', 'poster', 'background', 'infoHash', 'subLang'] as const;
+const STRS = ['name', 'poster', 'background', 'infoHash', 'subLang', 'audioLang'] as const;
 /** A progress body as a player sends it, or a 400: pos and dur are finite seconds, type is movie or series. Null is absent. */
 export function progressBody(raw: unknown): Partial<Progress> {
   if (raw == null) return {};
@@ -388,6 +388,7 @@ export function mergeProgress(existing: Progress | undefined, body: Partial<Prog
     season: body.season ?? existing?.season ?? season, episode: body.episode ?? existing?.episode ?? episode,
     infoHash: body.infoHash || existing?.infoHash, fileIdx: body.fileIdx ?? existing?.fileIdx,
     subId: body.subId !== undefined ? body.subId : existing?.subId, subLang: body.subId !== undefined ? body.subLang : existing?.subLang, subOffsetMs: body.subOffsetMs ?? existing?.subOffsetMs,
+    ...(body.audioLang ?? existing?.audioLang ? { audioLang: body.audioLang ?? existing?.audioLang } : {}),
   };
 }
 

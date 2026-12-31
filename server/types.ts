@@ -56,6 +56,8 @@ export interface Progress {
   subId?: string | null;
   subLang?: string;
   subOffsetMs?: number;
+  /** The audio language picked on a TV (ISO 639-2, as decide.normLang gives it): a resume and the next episode start in it. */
+  audioLang?: string;
 }
 
 export interface Source {
@@ -234,6 +236,8 @@ export interface CastStatus {
   /** The file's audio tracks and the one playing: Chromecast only, a DLNA TV picks its own from the raw file. */
   audio?: ProbeInfo['audio'];
   audioIndex?: number;
+  /** The file's picture size, for the remote's source line: Chromecast only. */
+  video?: { width?: number; height?: number };
   error?: string;
 }
 

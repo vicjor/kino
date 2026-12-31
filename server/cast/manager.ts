@@ -5,7 +5,7 @@ import { getState, saveProgress, getProgress, update, saveSubChoice } from '../s
 import { ensure, pickVideoFile, getTorrent } from '../torrent.js';
 import { guard } from '../disk.js';
 import { probe } from '../media/probe.js';
-import { decide, pickAudio, convertAll, saferStep, type Decision } from '../media/decide.js';
+import { decide, pickAudio, normLang, convertAll, saferStep, type Decision } from '../media/decide.js';
 import * as hls from '../media/hls.js';
 import { mimeFor, localFileUrl, probeKey } from '../media/range.js';
 import { listSubtitles, getVtt } from '../subs/index.js';
@@ -40,7 +40,9 @@ interface Current {
   decision: Decision; sw: boolean; safer?: 1 | 2; loadedAt: number;
   tracks: { trackId: number; sub: SubtitleTrack }[]; activeSubId?: string; subOffsetMs: number;
   /** The file's audio tracks (probe): the remote offers them, the one playing is decision.audioIndex. */
-  audio: ProbeInfo['audio'];
+  audio: ProbeInfo['audio']; video?: { width?: number; height?: number };
+  /** The language of a track picked by hand, here or in the episode before: saved with the position, so a resume and the next episode keep it. */
+  audioLang?: string;
   raw?: RawStatus; rawAt: number; lastSave: number; finished: boolean; loading: boolean;
   /** When the pause began and the last keep-awake seek (keepawake.ts). A nudge passes through BUFFERING, which keeps the pause. */
   pausedAt?: number; nudgedAt?: number;
@@ -54,8 +56,9 @@ interface KnownSubs { infoHash: string; fileIdx: number; done: boolean; list: Su
 /**
  * `subs`: the list of the cast a seek or subtitle shift restarts, so the same file needs no new lookup (file hash, addon calls).
  * `safer`: a try after the TV could not play the last stream (decide.saferStep).
+ * `preferAudio`: the audio language picked in the episode before (auto-next carries it over).
  */
-type CastOpts = { preferLang?: string; subs?: KnownSubs; safer?: 1 | 2 };
+type CastOpts = { preferLang?: string; preferAudio?: string; subs?: KnownSubs; safer?: 1 | 2 };
 
 /** What a start reaches outside this module. Tests swap these for fakes. */
 export const io = {
@@ -161,7 +164,7 @@ function publish(): void {
     currentTime: to ?? (r?.currentTime || 0) + cur.startOffset, duration: cur.duration || r?.duration,
     volume: r?.volume, muted: r?.muted, activeSubId: cur.activeSubId, videoId: cur.req.videoId, title: cur.req.title, poster: cur.req.poster,
     infoHash: cur.infoHash, fileIdx: cur.fileIdx, mode: cur.mode, timeOffset: cur.startOffset, subOffsetMs: cur.subOffsetMs, type: mediaTypeOf(cur.req.videoId), subs: cur.tracks.map((t) => t.sub),
-    audio: cur.audio, audioIndex: cur.decision.audioIndex,
+    audio: cur.audio, audioIndex: cur.decision.audioIndex, video: cur.video,
   };
   emit('cast.status', status());
 }
@@ -257,7 +260,8 @@ async function autoNext(videoId: string | undefined, deviceId: string, subLang: 
     if (!pick) { log.info('auto-next: no good source', { next: next.id, sources: sources.length }); return sources.length ? 'no-source' : 'none'; }
     log.info('auto-next', { next: next.id, source: pick.releaseName, device: deviceId, same: pick.infoHash === from.infoHash ? 'pack' : from.bingeGroup && pick.bingeGroup === from.bingeGroup ? 'group' : undefined });
     picks.logPick({ videoId: next.id, type: 'series', target: tg, caps, runtimeSec, auto: auto?.id, sources: ranked }, pick.id, 'auto-next');
-    await castTo({ deviceId, infoHash: pick.infoHash, fileIdx: pick.fileIdx ?? -1, videoId: next.id, title: episodeName(m.name, next.season, next.episode, next.title), poster: m.poster, startTime: 0, subId: undefined, subOffsetMs }, subLang ? { preferLang: subLang } : {});
+    const preferAudio = getProgress(videoId)?.audioLang;   // a track picked by hand in this episode: the next one starts in that language
+    await castTo({ deviceId, infoHash: pick.infoHash, fileIdx: pick.fileIdx ?? -1, videoId: next.id, title: episodeName(m.name, next.season, next.episode, next.title), poster: m.poster, startTime: 0, subId: undefined, subOffsetMs }, { ...(subLang ? { preferLang: subLang } : {}), ...(preferAudio ? { preferAudio } : {}) });
     // After the switch: ending the old session saved where it was (the credits), and this must win over that.
     markWatched(videoId);
     return 'done';
@@ -340,7 +344,11 @@ async function start(gen: number, signal: AbortSignal, req: CastPlayRequest, opt
   guard();
   const { t, idx, local, probe: p } = await io.media(req.infoHash, req.fileIdx);
   if (gone()) return status();
-  const audioIndex = pickAudio(p, req.audioTrack, ['eng', ...getState().settings.subLangs]);
+  // A track picked by hand wins; else the language picked before for this video, or in the episode before it.
+  const keepAudio = opts.preferAudio ?? (req.videoId ? getProgress(req.videoId)?.audioLang : undefined);
+  const audioIndex = pickAudio(p, req.audioTrack, ['eng', ...getState().settings.subLangs], keepAudio);
+  const playedLang = normLang(p.audio.find((a) => a.index === audioIndex)?.lang) || undefined;
+  const audioLang = req.audioTrack === audioIndex ? playedLang : keepAudio && playedLang === normLang(keepAudio) ? playedLang : undefined;
   const first = decide(p, 'chromecast', { hdr: p.hdr, audioIndex });
   const d = opts.safer ? convertAll(first, 'the TV could not play the first stream') : first;
   const sw = opts.safer === 2;
@@ -403,7 +411,7 @@ async function start(gen: number, signal: AbortSignal, req: CastPlayRequest, opt
   const active = tracks.find((x) => x.sub.id === activeSubId);
 
   const upnextToken = Math.random().toString(36).slice(2, 10);
-  const c: Current = { device: dev, session, req, infoHash: t.infoHash, fileIdx: idx, mode: d.mode, decision: d, sw, safer: opts.safer, loadedAt: 0, hlsId, startOffset, duration: p.duration, audio: p.audio, tracks, activeSubId, subOffsetMs, rawAt: 0, lastSave: 0, finished: false, loading: true, upnextToken, upnextTrackId: tracks.length + 1, subs: known };
+  const c: Current = { device: dev, session, req, infoHash: t.infoHash, fileIdx: idx, mode: d.mode, decision: d, sw, safer: opts.safer, loadedAt: 0, hlsId, startOffset, duration: p.duration, audio: p.audio, video: p.video ? { width: p.video.width, height: p.video.height } : undefined, audioLang, tracks, activeSubId, subOffsetMs, rawAt: 0, lastSave: 0, finished: false, loading: true, upnextToken, upnextTrackId: tracks.length + 1, subs: known };
   if (old && reuse) release(old);   // the new stream is ready: save where the old one was, stop its ffmpeg
   commit(c);
 
